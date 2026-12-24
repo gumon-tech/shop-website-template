@@ -12,7 +12,8 @@
 // then rebuilds the slot lists (scripts/sync-slots.mjs), the share image and icons (scripts/make-og.mjs), and runs
 // scripts/check-template.mjs, which fails on any placeholder, first-shop word or secret left in the repository.
 // Running it again for the same shopId keeps hours, services, faq-extra and promotions files that already have content (the
-// shop system changes them after setup); --replace-shop-data overwrites them from the brief.
+// shop system changes them after setup). --replace-shop-data overwrites them, but only the parts the brief gives: a re-run
+// whose brief has no hours, services, faq or promotions never touches that file.
 // Refuses placeholder values in the input ("Example Shop", example.com, +44 7700 900xxx, REPLACE_ME) and the shipped example
 // file (it carries "_example": true; --allow-example is for the tests). Offline; no network, no GitHub.
 import { createHash } from "node:crypto";
@@ -28,7 +29,7 @@ const allowExample = args.includes("--allow-example");
 const skipImages = args.includes("--skip-images");
 const replaceShopData = args.includes("--replace-shop-data");
 if (!inputPath) {
-  console.error("usage: node scripts/new-shop.mjs <shop.json> [--allow-example] [--skip-images] [--replace-shop-data]\nStart from examples/new-shop.example.json; TEMPLATE.md explains every field.");
+  console.error("usage: node scripts/new-shop.mjs <shop.json> [--allow-example] [--skip-images] [--replace-shop-data]\n--replace-shop-data: on a re-run, overwrite hours, services, faq-extra and promotions; only the parts the brief gives are replaced.\nStart from examples/new-shop.example.json; TEMPLATE.md explains every field.");
   process.exit(2);
 }
 
@@ -245,7 +246,8 @@ const keep = (rel, hasContent) => {
   kept.push(rel);
   return true;
 };
-const keepHours = keep("data/hours.json", (d) => Object.values(d.hours).some(Boolean));
+const hoursGiven = opt(input.hours) !== null;
+const keepHours = hoursGiven && keep("data/hours.json", (d) => Object.values(d.hours).some(Boolean));
 const keepServices = services && keep("data/services.json", (d) => d.services.length > 0);
 const keepFaq = faq && keep("data/faq-extra.json", (d) => d.questions.length > 0);
 const keepPromotions = promotions && keep("data/promotions.json", (d) => d.promotions.length > 0);
@@ -292,7 +294,8 @@ write(
     wordmark,
   }),
 );
-if (!keepHours) write("data/hours.json", pretty({ updated_at: nowIso, hours }));
+// A first run writes hours even when the brief gives none (all closed); a re-run then leaves the file alone.
+if (!rerun || (hoursGiven && !keepHours)) write("data/hours.json", pretty({ updated_at: nowIso, hours }));
 if (services && !keepServices) {
   const cur = readJson("data/services.json");
   write("data/services.json", pretty({ ...cur, source: "The shop's menu, set up by the Gumon team", read_at: nowIso.replace("Z", "+00:00"), services }));
@@ -308,6 +311,9 @@ else if (existsSync(p("public/CNAME"))) {
   rmSync(p("public/CNAME"));
   written.push("public/CNAME (removed)");
 }
+
+// Said before the checks: a file kept here can be what fails them (say, one left by a failed first run).
+if (kept.length) console.log(`new-shop: kept as they are (this shop is already set up): ${kept.join(", ")}. --replace-shop-data overwrites them from the brief.`);
 
 const run = (script, ...a) => {
   const r = spawnSync(process.execPath, [p(script), ...a], { cwd: root, encoding: "utf8" });
@@ -325,7 +331,7 @@ run("scripts/check-template.mjs");
 
 const site = domain ? `https://${domain}` : `https://gumon-tech.github.io/shop-site-${shopId}`;
 console.log(`
-new-shop: wrote ${written.join(", ")}${kept.length ? `\nKept as they are (this shop is already set up): ${kept.join(", ")}. --replace-shop-data overwrites them from the brief.` : ""}
+new-shop: wrote ${written.join(", ")}
 Site address once Pages is on: ${site}/  (build.json: ${site}/build.json)
 Next (TEMPLATE.md has the detail):
   1. Read and adjust content/*.md with the shop (words, booking terms, privacy notice); add content/treatments/<slug>.md

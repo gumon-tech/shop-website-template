@@ -76,7 +76,8 @@ const node = (dir, script, ...a) => spawnSync(process.execPath, [path.join(dir, 
     change(d);
     writeFileSync(path.join(dir, rel), JSON.stringify(d));
   };
-  edit("data/hours.json", (d) => (d.hours.Monday = { opens: "09:00", closes: "12:00" }));
+  // One day stays closed: the files are kept when any day is open, not only when all are.
+  edit("data/hours.json", (d) => Object.assign(d.hours, { Monday: { opens: "09:00", closes: "12:00" }, Tuesday: null }));
   edit("data/services.json", (d) => (d.services[0].price_gbp = 99));
   edit("data/faq-extra.json", (d) => d.questions.push({ ...d.questions[0], code: "Q-ADDED" }));
   edit("data/promotions.json", (d) => d.promotions.push({ ...d.promotions[0], code: "P-ADDED" }));
@@ -110,12 +111,37 @@ const node = (dir, script, ...a) => spawnSync(process.execPath, [path.join(dir, 
   t("--replace-shop-data overwrites them", replaced.r.status === 0 && overwritten(), replaced.r.stderr + replaced.r.stdout);
 
   restore();
+  const noHours = newShop({ ...changed, hours: undefined }, ["--skip-images", "--replace-shop-data"], dir);
+  t("--replace-shop-data leaves hours alone when the brief gives none", noHours.r.status === 0 && read(owned[0]) === edited[0] && json("data/services.json").services[0].price_gbp !== 99, noHours.r.stderr + noHours.r.stdout + read(owned[0]));
+
+  restore();
+  const otherNoHours = newShop({ ...changed, shopId: "lily-spa", hours: undefined }, ["--skip-images"], dir);
+  t("another shopId without hours writes all days closed", otherNoHours.r.status === 0 && Object.values(json("data/hours.json").hours).every((v) => v === null), otherNoHours.r.stderr + otherNoHours.r.stdout);
+
+  restore();
+  edit("data/shop.json", (d) => (d.shopId = brief.shopId));
   const other = newShop({ ...changed, shopId: "rose-beauty" }, ["--skip-images"], dir);
   t("another shopId writes everything", other.r.status === 0 && overwritten(), other.r.stderr + other.r.stdout);
   rmSync(dir, { recursive: true, force: true });
 }
 
-// 4. Bad briefs write nothing.
+// 4. A first run that fails its checks leaves the bad file behind; the corrected re-run says what it kept.
+{
+  const brief = { ...example, _example: undefined };
+  // Built here so that this file itself does not look like it holds a token.
+  const token = "ghp_" + "a".repeat(36);
+  const first = newShop({ ...brief, faq: [{ question: "Is there parking?", answer: token }] });
+  const { dir, json } = first;
+  t("failed first run: a FAQ that check-template rejects", first.r.status === 1 && first.r.stderr.includes("data/faq-extra.json"), first.r.stderr + first.r.stdout);
+  const fixed = { ...brief, faq: [{ question: "Is there parking?", answer: "Yes, behind the building." }] };
+  const again = newShop(fixed, ["--skip-images"], dir);
+  t("failed first run: the re-run still says what it kept", again.r.status === 1 && /kept as they are.*data\/faq-extra\.json.*--replace-shop-data/.test(again.r.stdout), again.r.stderr + again.r.stdout);
+  const replaced = newShop(fixed, ["--skip-images", "--replace-shop-data"], dir);
+  t("failed first run: --replace-shop-data recovers", replaced.r.status === 0 && json("data/faq-extra.json").questions[0].answer === "Yes, behind the building.", replaced.r.stderr + replaced.r.stdout);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 5. Bad briefs write nothing.
 const bad = [
   ["the example file without --allow-example", example],
   ["placeholder name", { ...example, _example: undefined, name: "Example Shop" }],
