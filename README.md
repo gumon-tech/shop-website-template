@@ -32,6 +32,7 @@ content/_booking-terms.md   the only place booking, paying and changes are worde
 lib/site.ts                 reads data/shop.json and data/business.json; the base path and absolute URL
 lib/brand.ts                data/brand.json to CSS variables
 lib/whatsapp.ts             wa.me links and the [web-X] source tags
+lib/keep-page.ts            keeps the page as served when one of its script files does not load; components/ErrorFallback.tsx is what shows if something still throws (npm run test:page, after a build)
 lib/structured-data.ts      business, Service/Offer, FAQPage, BreadcrumbList JSON-LD (null facts left out)
 public/img/                 built-in photos (<key>-800.webp and -1600.webp; the template ships neutral placeholders), og-1200x630.jpg
 scripts/new-shop.mjs        fills the template for one shop from a small JSON brief (examples/new-shop.example.json)

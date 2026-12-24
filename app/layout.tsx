@@ -6,6 +6,7 @@ import { Header } from "@/components/Header";
 import { NoticeBand } from "@/components/NoticeBand";
 import { RevealObserver } from "@/components/RevealObserver";
 import { StickyBar } from "@/components/StickyBar";
+import { KEEP_PAGE } from "@/lib/keep-page";
 import { noticeForBuild } from "@/lib/notice-data";
 import { ROBOTS } from "@/lib/seo";
 import { SITE, asset } from "@/lib/site";
@@ -54,6 +55,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Brand colours from data/brand.json (lib/brand.ts). */}
         <style dangerouslySetInnerHTML={{ __html: brandCss() }} />
+        {/* First: keeps the page when one of its script files does not load. */}
+        <script dangerouslySetInnerHTML={{ __html: KEEP_PAGE }} />
         {/* Marks the page as script-capable so scroll-reveal content can start hidden. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
       </head>
