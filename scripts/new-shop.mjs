@@ -1,5 +1,5 @@
 // Fills a copy of this template with one shop's details: the first step when the team builds a shop's site.
-//   node scripts/new-shop.mjs <shop.json> [--allow-example] [--skip-images]
+//   node scripts/new-shop.mjs <shop.json> [--allow-example] [--skip-images] [--replace-shop-data]
 // Input: one small JSON file (see examples/new-shop.example.json and TEMPLATE.md, "The brief"). Writes:
 //   data/shop.json        identity: shopId, name, country, timezone, locale (only this script writes it)
 //   data/business.json    tagline, address, phone, WhatsApp, email, map link, deposit, indexable, schema.org type
@@ -11,6 +11,9 @@
 //   public/CNAME          the custom domain, or removed when there is none (the site is then served at <owner>.github.io/<repo>/)
 // then rebuilds the slot lists (scripts/sync-slots.mjs), the share image and icons (scripts/make-og.mjs), and runs
 // scripts/check-template.mjs, which fails on any placeholder, first-shop word or secret left in the repository.
+// Running it again for the same shopId keeps hours, services, faq-extra and promotions files that already have content (the
+// shop system changes them after setup). --replace-shop-data overwrites them, but only the parts the brief gives: a re-run
+// whose brief has no hours, services, faq or promotions never touches that file.
 // Refuses placeholder values in the input ("Example Shop", example.com, +44 7700 900xxx, REPLACE_ME) and the shipped example
 // file (it carries "_example": true; --allow-example is for the tests). Offline; no network, no GitHub.
 import { createHash } from "node:crypto";
@@ -24,8 +27,9 @@ const args = process.argv.slice(2);
 const inputPath = args.find((a) => !a.startsWith("--"));
 const allowExample = args.includes("--allow-example");
 const skipImages = args.includes("--skip-images");
+const replaceShopData = args.includes("--replace-shop-data");
 if (!inputPath) {
-  console.error("usage: node scripts/new-shop.mjs <shop.json> [--allow-example] [--skip-images]\nStart from examples/new-shop.example.json; TEMPLATE.md explains every field.");
+  console.error("usage: node scripts/new-shop.mjs <shop.json> [--allow-example] [--skip-images] [--replace-shop-data]\n--replace-shop-data: on a re-run, overwrite hours, services, faq-extra and promotions; only the parts the brief gives are replaced.\nStart from examples/new-shop.example.json; TEMPLATE.md explains every field.");
   process.exit(2);
 }
 
@@ -234,6 +238,20 @@ const write = (rel, text) => {
   written.push(rel);
 };
 
+// On a re-run, what the shop system owns stays as it is on disk once it has content. Read before anything is written.
+const rerun = readJson("data/shop.json").shopId === shopId;
+const kept = [];
+const keep = (rel, hasContent) => {
+  if (!rerun || replaceShopData || !hasContent(readJson(rel))) return false;
+  kept.push(rel);
+  return true;
+};
+const hoursGiven = opt(input.hours) !== null;
+const keepHours = hoursGiven && keep("data/hours.json", (d) => Object.values(d.hours).some(Boolean));
+const keepServices = services && keep("data/services.json", (d) => d.services.length > 0);
+const keepFaq = faq && keep("data/faq-extra.json", (d) => d.questions.length > 0);
+const keepPromotions = promotions && keep("data/promotions.json", (d) => d.promotions.length > 0);
+
 write("data/shop.json", pretty({ shopId, name: input.name.trim(), country, timezone, locale }));
 const business = readJson("data/business.json");
 write(
@@ -276,13 +294,14 @@ write(
     wordmark,
   }),
 );
-write("data/hours.json", pretty({ updated_at: nowIso, hours }));
-if (services) {
+// A first run writes hours even when the brief gives none (all closed); a re-run then leaves the file alone.
+if (!rerun || (hoursGiven && !keepHours)) write("data/hours.json", pretty({ updated_at: nowIso, hours }));
+if (services && !keepServices) {
   const cur = readJson("data/services.json");
   write("data/services.json", pretty({ ...cur, source: "The shop's menu, set up by the Gumon team", read_at: nowIso.replace("Z", "+00:00"), services }));
 }
-if (faq) write("data/faq-extra.json", pretty({ updated_at: nowIso, questions: faq }));
-if (promotions) write("data/promotions.json", pretty({ updated_at: nowIso, promotions }));
+if (faq && !keepFaq) write("data/faq-extra.json", pretty({ updated_at: nowIso, questions: faq }));
+if (promotions && !keepPromotions) write("data/promotions.json", pretty({ updated_at: nowIso, promotions }));
 if (opt(input.text_rules) !== null) {
   const cur = readJson("data/text-rules.json");
   write("data/text-rules.json", pretty({ _about: cur._about, short_name: input.text_rules.short_name ?? null, never_words: input.text_rules.never_words ?? [], old_number_fragments: input.text_rules.old_number_fragments ?? [] }));
@@ -292,6 +311,9 @@ else if (existsSync(p("public/CNAME"))) {
   rmSync(p("public/CNAME"));
   written.push("public/CNAME (removed)");
 }
+
+// Said before the checks: a file kept here can be what fails them (say, one left by a failed first run).
+if (kept.length) console.log(`new-shop: kept as they are (this shop is already set up): ${kept.join(", ")}. --replace-shop-data overwrites them from the brief.`);
 
 const run = (script, ...a) => {
   const r = spawnSync(process.execPath, [p(script), ...a], { cwd: root, encoding: "utf8" });

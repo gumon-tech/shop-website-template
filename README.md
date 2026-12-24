@@ -70,7 +70,7 @@ Failure marker, last line of the comment the workflow posts on the pull request 
 shop-agent-merge-failed stage=<check|merge|publish> concern=<promotions|hours|closures|notice|faq-extra|photos|services|copy|seo|unknown> sha=<pull request head sha> run=<url of the workflow run>
 ```
 
-`stage=check`: unknown concern, wrong files, a validator, the build, check-site or a diff rule failed (the run log says which). `stage=merge`: GitHub refused the merge (the pull request stays open). `stage=publish`: merged, but starting `pages.yml` failed (the site updates at the next nightly rebuild). A run replaced by a newer commit on the branch stays silent. `concern=unknown` appears when the branch name has no known concern.
+`stage=check`: unknown concern, wrong files, a validator, the build, check-site or a diff rule failed (the run log says which). `stage=merge`: GitHub refused the merge (the pull request stays open). `stage=publish`: merged, but starting `pages.yml` failed (the site updates at the next nightly rebuild). A run replaced by a newer commit on the branch stays silent. A pull request that conflicts with main gets no run and so no failure comment; the branch must be rebuilt from current main. `concern=unknown` appears when the branch name has no known concern.
 
 Confirming "live": `pages.yml` writes `out/build.json` (below). The bot tells the manager "live" when `<web.site_url>/build.json` (on GitHub Pages without a domain `https://gumon-tech.github.io/shop-site-<shopId>/build.json`) has `sha` equal to the merge commit (or any later commit on main), or when `data.<concern>` equals the sha256 of its file on main.
 

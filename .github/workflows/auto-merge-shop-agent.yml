@@ -26,10 +26,15 @@ name: Merge shop system data changes
 #          contents, pull-requests and actions write, used only by gh in single steps.
 #   report comments on a failed check of a shop-agent/* pull request.
 #
-# pull_request_target is deliberate: the workflow definition always comes from main, so a pull request cannot edit this
-# file to skip a check. The pull request's own code is never trusted: rule 2 means it can only change JSON data files and add
-# new sp- photo files, and the scripts that read them are the ones on main. (The only parser of a pull request's binary content is
-# sharp reading the new WebP files in the token-less check job.)
+# The trigger is pull_request. GitHub's default policy blocks pull_request_target in public repositories (the runs end in
+# startup_failure). The workflow definition therefore comes from the pull request's merge commit, so a branch in this
+# repository that edits this file could drop the rules. That gives nobody new rights: only those who can already push here
+# can open such a branch, and a pull request from a fork gets a read-only token and is skipped by the check job. The shop
+# system's own token should not have the Workflows permission. Do not rely on site-check alone in a ruleset. GitHub starts
+# no pull_request run while the pull request conflicts with main, so there is no failure comment either: the branch has to
+# be rebuilt from the current main. The pull request's own data is never trusted: rule 2 means a shop-agent pull request
+# can only change JSON data files and add new sp- photo files, and the scripts that read them are the ones on main. (The only
+# parser of a pull request's binary content is sharp reading the new WebP files in the token-less check job.)
 #
 # A merge made with GITHUB_TOKEN does not start other workflows, so the merge job starts pages.yml by workflow_dispatch
 # (the one event GITHUB_TOKEN may trigger). If main has a ruleset that needs a review, the merge step fails and the pull
@@ -39,7 +44,7 @@ name: Merge shop system data changes
 #   shop-agent-merge-failed stage=<check|merge|publish> concern=<concern|unknown> sha=<pull request head> run=<url>
 # A run that was replaced by a newer commit on the pull request (the system edits its branch) stays silent.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
     branches: [main]
 
