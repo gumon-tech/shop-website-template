@@ -55,10 +55,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Brand colours from data/brand.json (lib/brand.ts). */}
         <style dangerouslySetInnerHTML={{ __html: brandCss() }} />
-        {/* First: keeps the page when one of its script files does not load. */}
+        {/* Keeps the page when one of its script files does not load. */}
         <script dangerouslySetInnerHTML={{ __html: KEEP_PAGE }} />
-        {/* Marks the page as script-capable so scroll-reveal content can start hidden. */}
-        <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
       </head>
       <body>
         <a href="#main" className="skip-link">
