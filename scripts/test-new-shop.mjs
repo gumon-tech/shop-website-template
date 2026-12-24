@@ -24,8 +24,7 @@ function copyRepo() {
   for (const d of ["data", "content", "scripts", "examples", "public", ".github"]) cpSync(path.join(root, d), path.join(dir, d), { recursive: true });
   return dir;
 }
-function newShop(brief, flags = ["--skip-images"]) {
-  const dir = copyRepo();
+function newShop(brief, flags = ["--skip-images"], dir = copyRepo()) {
   const f = path.join(dir, "brief.json");
   writeFileSync(f, JSON.stringify(brief));
   const r = spawnSync(process.execPath, [path.join(dir, "scripts/new-shop.mjs"), f, ...flags], { cwd: dir, encoding: "utf8" });
@@ -61,7 +60,62 @@ const node = (dir, script, ...a) => spawnSync(process.execPath, [path.join(dir, 
   rmSync(dir, { recursive: true, force: true });
 }
 
-// 3. Bad briefs write nothing.
+// 3. A second run for the same shop keeps what the shop system owns; another shopId writes everything.
+{
+  const brief = {
+    ...example,
+    _example: undefined,
+    faq: [{ question: "Is there parking?", answer: "Yes, behind the building." }],
+    promotions: [{ title: "Autumn offer", detail: "Ten per cent off.", starts: "2030-10-01", ends: "2030-10-31" }],
+  };
+  const first = newShop(brief);
+  const { dir, json } = first;
+  t("re-run: first run is accepted", first.r.status === 0, first.r.stderr + first.r.stdout);
+  const edit = (rel, change) => {
+    const d = json(rel);
+    change(d);
+    writeFileSync(path.join(dir, rel), JSON.stringify(d));
+  };
+  edit("data/hours.json", (d) => (d.hours.Monday = { opens: "09:00", closes: "12:00" }));
+  edit("data/services.json", (d) => (d.services[0].price_gbp = 99));
+  edit("data/faq-extra.json", (d) => d.questions.push({ ...d.questions[0], code: "Q-ADDED" }));
+  edit("data/promotions.json", (d) => d.promotions.push({ ...d.promotions[0], code: "P-ADDED" }));
+  const owned = ["data/hours.json", "data/services.json", "data/faq-extra.json", "data/promotions.json"];
+  const read = (rel) => readFileSync(path.join(dir, rel), "utf8");
+  const edited = owned.map(read);
+  const changed = { ...brief, tagline: "A new line for the footer" };
+
+  const again = newShop(changed, ["--skip-images"], dir);
+  t("re-run: accepted", again.r.status === 0, again.r.stderr + again.r.stdout);
+  owned.forEach((rel, i) => t(`re-run: keeps ${rel}`, read(rel) === edited[i], read(rel)));
+  t("re-run: a changed tagline is still written", json("data/business.json").tagline === changed.tagline);
+  t("re-run: says what was kept and names the flag", owned.every((rel) => again.r.stdout.includes(rel)) && again.r.stdout.includes("--replace-shop-data"), again.r.stdout);
+
+  edit("data/hours.json", (d) => Object.keys(d.hours).forEach((day) => (d.hours[day] = null)));
+  edit("data/services.json", (d) => (d.services = []));
+  edit("data/faq-extra.json", (d) => (d.questions = []));
+  edit("data/promotions.json", (d) => (d.promotions = []));
+  const filled = newShop(changed, ["--skip-images"], dir);
+  t(
+    "re-run: fills files that are still empty",
+    filled.r.status === 0 && json("data/hours.json").hours.Thursday?.closes === "20:00" && json("data/services.json").services.length === 2 && json("data/faq-extra.json").questions.length === 1 && json("data/promotions.json").promotions.length === 1,
+    filled.r.stderr + filled.r.stdout,
+  );
+
+  const overwritten = () => json("data/hours.json").hours.Monday === null && json("data/services.json").services[0].price_gbp !== 99 && json("data/faq-extra.json").questions.length === 1 && json("data/promotions.json").promotions.length === 1;
+  const restore = () => owned.forEach((rel, i) => writeFileSync(path.join(dir, rel), edited[i]));
+
+  restore();
+  const replaced = newShop(changed, ["--skip-images", "--replace-shop-data"], dir);
+  t("--replace-shop-data overwrites them", replaced.r.status === 0 && overwritten(), replaced.r.stderr + replaced.r.stdout);
+
+  restore();
+  const other = newShop({ ...changed, shopId: "rose-beauty" }, ["--skip-images"], dir);
+  t("another shopId writes everything", other.r.status === 0 && overwritten(), other.r.stderr + other.r.stdout);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 4. Bad briefs write nothing.
 const bad = [
   ["the example file without --allow-example", example],
   ["placeholder name", { ...example, _example: undefined, name: "Example Shop" }],
